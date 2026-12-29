@@ -10,6 +10,7 @@
 #include <QSslSocket>
 #include <QStandardPaths>
 #include <QTest>
+#include <QUdpSocket>
 
 #include <memory>
 
@@ -174,6 +175,31 @@ private Q_SLOTS:
         verifyKept(startedByPeer.get(), startedByUs.get());
     }
 
+    // Both devices connect to each other because of the other's UDP packet
+    void testSimultaneousUdpDiscovery()
+    {
+        std::unique_ptr<QSslSocket> startedByUs(connectFromProviderViaUdp());
+        QVERIFY(startedByUs);
+        std::unique_ptr<QSslSocket> startedByPeer(tryConnectFromPeer());
+        QVERIFY(startedByPeer);
+
+        QVERIFY(finishHandshake(startedByUs.get(), HIGH_NUMBER));
+        QVERIFY(finishHandshake(startedByPeer.get(), 1));
+
+        verifyKept(startedByUs.get(), startedByPeer.get());
+    }
+
+    // Without the tie-break we can't handle both connections, so we reject the one we receive
+    void testSimultaneousUdpDiscoveryWithoutTieBreak()
+    {
+        m_peerSupportsTieBreak = false;
+
+        std::unique_ptr<QSslSocket> startedByUs(connectFromProviderViaUdp());
+        QVERIFY(startedByUs);
+        std::unique_ptr<QSslSocket> startedByPeer(tryConnectFromPeer());
+        QVERIFY(!startedByPeer);
+    }
+
     // A connection started after the current one always replaces it, even if the peer sends a lower number
     void testReplaceEstablishedConnection()
     {
@@ -269,6 +295,16 @@ private:
     {
         QSignalSpy newConnectionSpy(m_peerServer.get(), &QTcpServer::newConnection);
         m_provider->deviceDiscovered(QHostAddress::LocalHost, m_peerServer->serverPort(), m_peerInfo->id, NetworkPacket::s_protocolVersion);
+        return acceptFromProvider(newConnectionSpy);
+    }
+
+    // Same as connectFromProvider(), but the provider discovers the peer via UDP
+    QSslSocket *connectFromProviderViaUdp()
+    {
+        QSignalSpy newConnectionSpy(m_peerServer.get(), &QTcpServer::newConnection);
+        QUdpSocket udpSocket;
+        const QByteArray packet = m_peerInfo->toUdpDiscoveryPacket(m_peerServer->serverPort()).serialize();
+        udpSocket.writeDatagram(packet, QHostAddress::LocalHost, LanLinkProvider::UDP_PORT);
         return acceptFromProvider(newConnectionSpy);
     }
 

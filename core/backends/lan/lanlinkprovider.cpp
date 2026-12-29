@@ -51,6 +51,13 @@ static const long MILLIS_DELAY_BETWEEN_CONNECTIONS_TO_SAME_DEVICE = 500;
 
 static const int MAX_TRACKED_CONNECTION_TIMES = 1024;
 
+template<typename Map, typename Key>
+static bool isRecent(const Map &lastConnectionTime, const Key &key)
+{
+    const auto last = lastConnectionTime.constFind(key);
+    return last != lastConnectionTime.cend() && last.value() + MILLIS_DELAY_BETWEEN_CONNECTIONS_TO_SAME_DEVICE > QDateTime::currentMSecsSinceEpoch();
+}
+
 LanLinkProvider::LanLinkProvider(bool testMode, bool isDisabled)
     : m_server(new Server(this))
     , m_udpSocket(this)
@@ -278,7 +285,8 @@ void LanLinkProvider::udpBroadcastReceived()
             continue;
         }
 
-        if (rateLimitByIp(sender)) {
+        // If they are already connecting to us, we don't need to connect to them
+        if (isRecent(m_lastTcpTimeByIp, normalizeAddress(sender)) || rateLimitUdpByIp(sender)) {
             continue;
         }
 
@@ -479,7 +487,7 @@ void LanLinkProvider::newTcpConnection()
     while (m_server->hasPendingConnections()) {
         QSslSocket *socket = m_server->nextPendingConnection();
 
-        if (rateLimitByIp(socket->peerAddress())) {
+        if (rateLimitTcpByIp(socket->peerAddress())) {
             socket->abort();
             socket->deleteLater();
             continue;
@@ -544,6 +552,13 @@ void LanLinkProvider::tcpPacketReceived()
         return;
     }
 
+    // We might be connecting to them already because of their UDP packet, and only the tie-break can handle simultaneous connections
+    if (!receivedPacket.get<bool>(QStringLiteral("supportsTieBreak"), false) && isRecent(m_lastUdpTimeByIp, normalizeAddress(socket->peerAddress()))) {
+        qCDebug(KDECONNECT_CORE) << "Discarding connection from" << socket->peerAddress() << "received too quickly after an UDP packet";
+        socket->abort();
+        return;
+    }
+
     const QString &deviceId = receivedPacket.get<QString>(QStringLiteral("deviceId"));
 
     bool isDeviceTrusted = KdeConnectConfig::instance().trustedDevices().contains(deviceId);
@@ -598,12 +613,11 @@ static bool rateLimit(Map &lastConnectionTime, qint64 &lastCleanup, const Key &k
         lastCleanup = now;
     }
 
-    const auto last = lastConnectionTime.constFind(key);
-    if (last != lastConnectionTime.cend() && last.value() + MILLIS_DELAY_BETWEEN_CONNECTIONS_TO_SAME_DEVICE > now) {
+    if (isRecent(lastConnectionTime, key)) {
         qCDebug(KDECONNECT_CORE) << "Discarding second connection from" << key << "received too quickly";
         return true;
     }
-    if (last == lastConnectionTime.cend() && lastConnectionTime.size() >= MAX_TRACKED_CONNECTION_TIMES) {
+    if (!lastConnectionTime.contains(key) && lastConnectionTime.size() >= MAX_TRACKED_CONNECTION_TIMES) {
         qCDebug(KDECONNECT_CORE) << "Too many recent connections, ignoring" << key;
         return true;
     }
@@ -618,9 +632,14 @@ QHostAddress LanLinkProvider::normalizeAddress(const QHostAddress &address)
     return isIPv4 ? QHostAddress(ipv4) : address;
 }
 
-bool LanLinkProvider::rateLimitByIp(const QHostAddress &address)
+bool LanLinkProvider::rateLimitUdpByIp(const QHostAddress &address)
 {
-    return rateLimit(m_lastConnectionTimeByIp, m_lastConnectionTimeByIpCleanup, normalizeAddress(address));
+    return rateLimit(m_lastUdpTimeByIp, m_lastUdpTimeByIpCleanup, normalizeAddress(address));
+}
+
+bool LanLinkProvider::rateLimitTcpByIp(const QHostAddress &address)
+{
+    return rateLimit(m_lastTcpTimeByIp, m_lastTcpTimeByIpCleanup, normalizeAddress(address));
 }
 
 bool LanLinkProvider::rateLimitByDeviceId(const QString &deviceId)
