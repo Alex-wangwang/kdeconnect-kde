@@ -359,6 +359,7 @@ void LanLinkProvider::tcpSocketConnected(QSslSocket *socket, const QString &devi
     connect(socket, &QAbstractSocket::disconnected, socket, &QObject::deleteLater);
 
     NetworkPacket response = KdeConnectConfig::instance().deviceInfo().toConnectionPacket(deviceId, protocolVersion);
+    response.set(QStringLiteral("supportsTieBreak"), true);
     socket->write(response.serialize());
     bool success = socket->waitForBytesWritten();
     if (!success) {
@@ -396,7 +397,10 @@ void LanLinkProvider::encrypted(QSslSocket *socket, const QString &deviceId, int
     });
     timer->start();
 
-    connect(socket, &QIODevice::readyRead, this, [this, socket, timer, protocolVersion, deviceId]() {
+    const LanDeviceLink *currentLink = m_links.value(deviceId);
+    const qint64 sentNumber = LanDeviceLink::generateConnectionNumber(currentLink ? currentLink->connectionNumber() : 0);
+
+    connect(socket, &QIODevice::readyRead, this, [this, socket, timer, protocolVersion, deviceId, sentNumber]() {
         if (socket->bytesAvailable() > MAX_IDENTITY_PACKET_SIZE) {
             qCWarning(KDECONNECT_CORE) << "Remote device sent a packet too large";
             socket->abort();
@@ -432,10 +436,16 @@ void LanLinkProvider::encrypted(QSslSocket *socket, const QString &deviceId, int
 
         timer->stop();
         timer->deleteLater();
-        addLink(socket, deviceInfo);
+
+        const QVariant receivedNumber = secureIdentityPacket.body().value(QStringLiteral("connectionNumber"));
+        const bool isInteger = receivedNumber.metaType() == QMetaType::fromType<qint64>();
+        addLink(socket, deviceInfo, LanDeviceLink::combineConnectionNumbers(sentNumber, isInteger ? receivedNumber.toLongLong() : 0));
     });
 
     NetworkPacket myIdentity = KdeConnectConfig::instance().deviceInfo().toIdentityPacket();
+    if (sentNumber != 0) {
+        myIdentity.set(QStringLiteral("connectionNumber"), sentNumber);
+    }
     socket->write(myIdentity.serialize());
     socket->flush();
 }
@@ -692,7 +702,7 @@ void LanLinkProvider::enableKeepAlive(QSslSocket *socket)
 #endif
 }
 
-void LanLinkProvider::addLink(QSslSocket *socket, const DeviceInfo &deviceInfo)
+void LanLinkProvider::addLink(QSslSocket *socket, const DeviceInfo &deviceInfo, qint64 connectionNumber)
 {
     QString certDeviceId = socket->peerCertificate().subjectDisplayName();
     DBusHelper::filterNonExportableCharacters(certDeviceId);
@@ -716,8 +726,14 @@ void LanLinkProvider::addLink(QSslSocket *socket, const DeviceInfo &deviceInfo)
             socket->deleteLater();
             return;
         }
+        if (deviceLink->shouldKeepCurrentConnection(connectionNumber)) {
+            qCDebug(KDECONNECT_CORE) << "Both devices connected at the same time, keeping the current connection to" << deviceInfo.id;
+            socket->abort();
+            socket->deleteLater();
+            return;
+        }
         // qCDebug(KDECONNECT_CORE) << "Reusing link to" << deviceId;
-        deviceLink->reset(socket, deviceInfo);
+        deviceLink->reset(socket, deviceInfo, connectionNumber);
         Q_EMIT deviceInfoUpdated(deviceInfo);
     } else {
         bool isDeviceTrusted = KdeConnectConfig::instance().trustedDevices().contains(deviceInfo.id);
@@ -727,7 +743,7 @@ void LanLinkProvider::addLink(QSslSocket *socket, const DeviceInfo &deviceInfo)
             socket->deleteLater();
             return;
         }
-        deviceLink = new LanDeviceLink(deviceInfo, this, socket);
+        deviceLink = new LanDeviceLink(deviceInfo, this, socket, connectionNumber);
         // Socket disconnection will now be handled by LanDeviceLink
         disconnect(socket, &QAbstractSocket::disconnected, socket, &QObject::deleteLater);
         m_links[deviceInfo.id] = deviceLink;

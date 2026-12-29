@@ -99,7 +99,7 @@ private Q_SLOTS:
     void debouncedOnNetworkChange();
 
 private:
-    void addLink(QSslSocket *socket, const DeviceInfo &deviceInfo);
+    void addLink(QSslSocket *socket, const DeviceInfo &deviceInfo, qint64 connectionNumber);
     QList<QHostAddress> getBroadcastAddresses();
     void sendUdpDiscoveryPacket(const QList<QHostAddress> &addresses);
     void broadcastUdpDiscoveryPacket();
