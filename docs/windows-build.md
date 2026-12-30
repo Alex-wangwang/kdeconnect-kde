@@ -4,7 +4,7 @@
 
 ## GitHub Actions
 
-将以下小型构建载荷放入自己的 fork 分支：`.github/workflows/windows-zh-cn.yml`、`tools/Build-WindowsPackage.ps1`、`tools/verify_source.py`、`source-manifest.json`、`patches/windows-default-zh-cn.patch`。无需上传解压后的源码或归档。向 `self-use/windows-zh-cn-26.12.0` 分支推送会自动运行 **Windows zh_CN private build**；工作流同时保留手动触发入口（GitHub 要求默认分支已有工作流才能显示手动入口）。完成后从该次运行的 Artifacts 下载 EXE、SHA-256 和验证日志。工作流只有 `contents: read` 权限，不发布 Release，不写入上游。
+将以下小型构建载荷放入自己的 fork 分支：`.github/workflows/windows-zh-cn.yml`、`.gitattributes`、`tools/Build-WindowsPackage.ps1`、`tools/verify_source.py`、`source-manifest.json`、`patches/windows-default-zh-cn.patch`。无需上传解压后的源码或归档。向 `self-use/windows-zh-cn-26.12.0` 分支推送会自动运行 **Windows zh_CN private build**；工作流同时保留手动触发入口（GitHub 要求默认分支已有工作流才能显示手动入口）。完成后从该次运行的 Artifacts 下载 EXE、SHA-256 和验证日志。工作流只有 `contents: read` 权限，不发布 Release，不写入上游。
 
 工作流明确使用 `windows-2022` 和 Python 3.12。官方 Craft bootstrap 当前默认 MSVC 2022 x64；Craft 及蓝图由官方滚动 master 提供，源码构建固定为本项目的 v26.12.0，工具链依赖并非完全可复现锁定。日志保存下载的 bootstrap 及其 SHA-256。首次运行需要下载 Qt、KDE Frameworks、OpenSSL、D-Bus 和 NSIS 等较大依赖，缓存缺失时耗时和磁盘占用明显增加；发生失败应以构建日志为准，不能把 workflow 文件存在视为安装包已构建成功。
 
@@ -29,7 +29,9 @@ pwsh -NoProfile -File ./tools/Build-WindowsPackage.ps1 -CraftRoot C:/CraftRoot -
 
 脚本校验归档 SHA-256 `c06cf3c9e2d270cf47f190168059c2afe6c70577caa7ec5c640a0ac42ae53e1d`；首次解压后应用本地补丁，调用 `verify_source.py` 比较完整归档及实际源码。依赖单独安装后，编译、安装、打包均带 `--target 26.12.0 --src-dir <本地已修复目录> --no-cache`，防止用原版二进制缓存替代修改。已存在源码不会重新解压或重复打补丁，而是必须通过验证。
 
-打包前必须存在 `kdeconnect-app.mo` 和 `kdeconnect-plugins.mo` 的 zh_CN 目录。显式覆盖 `.craft.ini` 的 Appx 选择，使用 `NullsoftInstallerPackager` 输出离线 EXE。产物保存在 `artifacts/windows/`，仍需实际安装后检查 GUI、剪贴板插件设置、显式语言覆盖及基础设备连接；当前脚本不声称这些运行验证已通过。
+补丁通过 `.gitattributes` 固定为 LF，避免 Windows checkout 改写换行。校验工具显式输出 UTF-8，构建脚本为本进程及子进程启用 Python UTF-8，避免英文 Windows 的默认控制台编码无法输出中文报告。
+
+打包前必须在同一 zh_CN 目录存在 `kdeconnect-app.mo` 和 `kdeconnect-plugins.mo`；检查 Windows 默认的 `bin/data/locale/`，同时兼容 `share/locale/`，并输出 `translation-verification.json` 记录实际路径和 SHA-256。显式覆盖 `.craft.ini` 的 Appx 选择，使用 `NullsoftInstallerPackager` 输出离线 EXE。产物保存在 `artifacts/windows/`，`SHA256SUMS.txt` 使用完整哈希及文件名。仍需实际安装后检查 GUI、剪贴板插件设置、显式语言覆盖及基础设备连接；当前脚本不声称这些运行验证已通过。
 
 ## 官方实现依据
 

@@ -8,6 +8,7 @@ import difflib
 import hashlib
 import json
 from pathlib import Path
+import sys
 import tarfile
 
 
@@ -95,6 +96,7 @@ def verify(root: Path) -> dict:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--output", type=Path)

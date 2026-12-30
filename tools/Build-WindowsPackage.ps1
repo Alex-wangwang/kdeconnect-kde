@@ -18,6 +18,7 @@ function Run-Native([string]$Program, [string[]]$Arguments) {
 }
 try {
     if ($env:OS -ne 'Windows_NT') { throw 'This build requires Windows x64.' }
+    $env:PYTHONUTF8 = '1'
     $python = (Get-Command python -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
     $git = (Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
     $manifest = Get-Content -LiteralPath (Join-Path $ProjectRoot 'source-manifest.json') -Raw | ConvertFrom-Json
@@ -63,12 +64,31 @@ try {
     Invoke-Craft ($common + @('--use-cache', 'nsis'))
     $local = $common + @('--target', '26.12.0', '--src-dir', $source, '--no-cache')
     Invoke-Craft ($local + @('--unpack', '--compile', '--install', '--qmerge', $package))
-    $guiCatalog = Join-Path $CraftRoot 'share/locale/zh_CN/LC_MESSAGES/kdeconnect-app.mo'
-    $pluginCatalog = Join-Path $CraftRoot 'share/locale/zh_CN/LC_MESSAGES/kdeconnect-plugins.mo'
-    if (-not (Test-Path -LiteralPath $guiCatalog) -or -not (Test-Path -LiteralPath $pluginCatalog)) { throw 'Compiled Chinese GUI/plugin translation catalogs are missing; packaging stopped.' }
+    $catalogNames = @('kdeconnect-app.mo', 'kdeconnect-plugins.mo')
+    $catalogDirectory = $null
+    foreach ($relativeDirectory in @('bin/data/locale/zh_CN/LC_MESSAGES', 'share/locale/zh_CN/LC_MESSAGES')) {
+        $candidateDirectory = Join-Path $CraftRoot $relativeDirectory
+        $missingCatalogs = @($catalogNames | Where-Object { -not (Test-Path -LiteralPath (Join-Path $candidateDirectory $_) -PathType Leaf) })
+        if ($missingCatalogs.Count -eq 0) { $catalogDirectory = $candidateDirectory; break }
+    }
+    if (-not $catalogDirectory) { throw 'Compiled Chinese GUI/plugin translation catalogs are missing from a common locale directory; packaging stopped.' }
+    $catalogVerification = [ordered]@{
+        checked_at_utc = [DateTimeOffset]::UtcNow.ToString('o')
+        language = 'zh_CN'
+        catalog_directory = [IO.Path]::GetRelativePath($CraftRoot, $catalogDirectory).Replace('\', '/')
+        catalogs = @($catalogNames | ForEach-Object {
+            $catalogFile = Join-Path $catalogDirectory $_
+            [ordered]@{
+                path = [IO.Path]::GetRelativePath($CraftRoot, $catalogFile).Replace('\', '/')
+                sha256 = (Get-FileHash -LiteralPath $catalogFile -Algorithm SHA256).Hash.ToLowerInvariant()
+            }
+        })
+    }
+    $catalogVerification | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $artifacts 'translation-verification.json') -Encoding utf8
+    Write-Host "Verified Chinese catalogs: $($catalogVerification.catalog_directory)"
     Invoke-Craft ($local + @('--package', $package))
     $packages = @(Get-ChildItem -LiteralPath $artifacts -Filter '*kdeconnect*.exe' -File)
     if (-not $packages) { throw 'Craft returned success but no KDE Connect EXE installer was found.' }
-    Get-ChildItem -LiteralPath $artifacts -Filter '*.exe' | Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Set-Content -LiteralPath (Join-Path $artifacts 'SHA256SUMS.txt') -Encoding utf8
+    $packages | ForEach-Object { '{0}  {1}' -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name } | Set-Content -LiteralPath (Join-Path $artifacts 'SHA256SUMS.txt') -Encoding utf8
     Write-Host "Installer output: $artifacts"
 } finally { Stop-Transcript | Out-Null }
