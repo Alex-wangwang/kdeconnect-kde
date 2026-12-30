@@ -59,8 +59,15 @@ try {
     }
     if ($CheckOnly) { Write-Host 'Source, MSVC and Craft preflight passed; no build executed.'; return }
     if ($Stage -eq 'Bootstrap') { Write-Host 'Bootstrap stage completed; MSVC and Craft are available.'; return }
-    # Run this script in a child pwsh process: Craft changes only that process environment.
-    . $craftEnv
+    # The pinned craftenv.ps1 starts with cls, which requires a console on Windows.
+    # Suppress only that screen clear while it exports the environment and global craft function.
+    & {
+        function Clear-Host {}
+        . $craftEnv
+    }
+    if ($LASTEXITCODE -ne 0 -or -not (Get-Command craft -CommandType Function -ErrorAction SilentlyContinue)) {
+        throw 'Craft environment initialization failed.'
+    }
     Set-Location $ProjectRoot
     $package = 'kde/applications/kdeconnect-kde'
     $common = @('--ci-mode', '--buildtype', 'Release', '--options', "$package.packageAppx=False", '--options', '[Packager]PackageType=NullsoftInstallerPackager', '--options', "[Packager]Destination=$artifacts")
