@@ -70,7 +70,8 @@ try {
     }
     Set-Location $ProjectRoot
     $package = 'kde/applications/kdeconnect-kde'
-    $common = @('--ci-mode', '--buildtype', 'Release', '--options', "$package.packageAppx=False", '--options', '[Packager]PackageType=NullsoftInstallerPackager', '--options', "[Packager]Destination=$artifacts")
+    # Inherit the verified CraftSettings.ini build type so packaging finds bootstrap dependency images.
+    $common = @('--ci-mode', '--options', "$package.packageAppx=False", '--options', '[Packager]PackageType=NullsoftInstallerPackager', '--options', "[Packager]Destination=$artifacts")
     function Invoke-Craft([string[]]$CraftArguments) { craft @CraftArguments; if ($LASTEXITCODE -ne 0) { throw "Craft failed with exit code $LASTEXITCODE" } }
     if ($Stage -in @('All', 'Dependencies')) {
         Write-Host 'Installing dependencies and NSIS using the Craft binary cache when available.'
