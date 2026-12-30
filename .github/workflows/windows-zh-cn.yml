@@ -1,0 +1,32 @@
+name: Windows zh_CN private build
+on:
+  workflow_dispatch:
+  push:
+    branches: [self-use/windows-zh-cn-26.12.0]
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.repository_owner != 'KDE'
+    runs-on: windows-2022
+    timeout-minutes: 350
+    steps:
+      - name: Check out private build payload
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build patched v26.12.0 NSIS installer
+        shell: pwsh
+        run: ./tools/Build-WindowsPackage.ps1 -CraftRoot C:/CraftRoot -PrepareSource -Bootstrap
+      - name: Upload installer and validation logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kdeconnect-26.12.0-zh-cn-windows-x64
+          path: artifacts/windows/
+          if-no-files-found: error
+          retention-days: 14

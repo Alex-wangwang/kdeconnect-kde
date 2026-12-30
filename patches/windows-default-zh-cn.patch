@@ -1,0 +1,16 @@
+--- a/app/main.cpp
++++ b/app/main.cpp
+@@ -38,6 +38,13 @@
+ 
+ int main(int argc, char *argv[])
+ {
++#ifdef Q_OS_WIN
++    // Use Chinese for this private build unless a language was explicitly selected.
++    if (!qEnvironmentVariableIsSet("LANGUAGE")) {
++        qputenv("LANGUAGE", "zh_CN");
++    }
++#endif
++
+     QApplication app(argc, argv);
+     KLocalizedString::setApplicationDomain("kdeconnect-app");
+     app.setWindowIcon(QIcon::fromTheme(QStringLiteral("kdeconnect")));

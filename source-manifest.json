@@ -1,0 +1,14 @@
+{
+  "upstream": "https://github.com/KDE/kdeconnect-kde",
+  "version": "26.12.0",
+  "tag": "v26.12.0",
+  "archive_url": "https://codeload.github.com/KDE/kdeconnect-kde/tar.gz/refs/tags/v26.12.0",
+  "archive_path": "downloads/kdeconnect-kde-v26.12.0.tar.gz",
+  "archive_sha256": "c06cf3c9e2d270cf47f190168059c2afe6c70577caa7ec5c640a0ac42ae53e1d",
+  "source_directory": "kdeconnect-kde-26.12.0",
+  "patch_path": "patches/windows-default-zh-cn.patch",
+  "changed_files": [
+    "app/main.cpp"
+  ],
+  "language_policy": "Windows GUI: default LANGUAGE=zh_CN only when unset; preserve explicit LANGUAGE; other platforms unchanged"
+}
