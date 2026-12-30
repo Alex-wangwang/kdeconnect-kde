@@ -12,6 +12,10 @@ import sys
 import tarfile
 
 
+# ECM 6.32.0 configures kde-modules/clang-format.cmake in the source root.
+ECM_CLANG_FORMAT_SHA256 = "869ab3c38b2b66ccd0d8cff86273657935ff0b9f9f41715b8a64d92cca542305"
+
+
 def po_translation(path: Path, wanted: str) -> str:
     entries = []
     current = {}
@@ -60,6 +64,13 @@ def verify(root: Path) -> dict:
         for path in source.rglob("*")
         if path.is_file() and path.relative_to(source).as_posix() not in known_files
     )
+    generated = []
+    style = source / ".clang-format"
+    if ".clang-format" in extras and not style.is_symlink():
+        normalized = style.read_bytes().replace(b"\r\n", b"\n")
+        if hashlib.sha256(normalized).hexdigest() == ECM_CLANG_FORMAT_SHA256:
+            extras.remove(".clang-format")
+            generated.append(".clang-format")
     if sorted(changed) != sorted(manifest["changed_files"]) or extras:
         raise ValueError(f"Unexpected source changes: changed={changed}, extras={extras}")
     main = (source / "app/main.cpp").read_text(encoding="utf-8")
@@ -88,6 +99,7 @@ def verify(root: Path) -> dict:
         "archive_sha256": digest,
         "archive_files_compared": len(known_files),
         "changed_files": changed,
+        "verified_generated_files": generated,
         "patch_matches_source": True,
         "clipboard_chinese_metadata": chinese,
         "gui_translation": translations,
