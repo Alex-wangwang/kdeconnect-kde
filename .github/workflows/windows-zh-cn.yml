@@ -19,9 +19,21 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build patched v26.12.0 NSIS installer
+      - name: 'Source: prepare and verify patched v26.12.0'
         shell: pwsh
-        run: ./tools/Build-WindowsPackage.ps1 -CraftRoot C:/CraftRoot -PrepareSource -Bootstrap
+        run: ./tools/Build-WindowsPackage.ps1 -CraftRoot C:/CraftRoot -Stage Source -PrepareSource
+      - name: 'Bootstrap: prepare the Craft toolchain'
+        shell: pwsh
+        run: ./tools/Build-WindowsPackage.ps1 -CraftRoot C:/CraftRoot -Stage Bootstrap -Bootstrap
+      - name: 'Dependencies: install Qt, KDE Frameworks and NSIS'
+        shell: pwsh
+        run: ./tools/Build-WindowsPackage.ps1 -CraftRoot C:/CraftRoot -Stage Dependencies
+      - name: 'Compile: build and install the patched source'
+        shell: pwsh
+        run: ./tools/Build-WindowsPackage.ps1 -CraftRoot C:/CraftRoot -Stage Compile
+      - name: 'Package: verify Chinese catalogs and build the NSIS installer'
+        shell: pwsh
+        run: ./tools/Build-WindowsPackage.ps1 -CraftRoot C:/CraftRoot -Stage Package
       - name: Upload installer and validation logs
         if: always()
         uses: actions/upload-artifact@v4

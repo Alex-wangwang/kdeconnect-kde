@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "abi": "windows-cl-msvc2022-x86_64",
+  "cache_version": "26.10",
+  "cache_manifest_url": "https://files.kde.org/craft/Qt6/26.10/windows/cl/msvc2022/x86_64/RelWithDebInfo/manifest.json",
+  "core": {
+    "repository": "KDE/craft",
+    "revision": "cae7aeac791e170c157eed18bb037e1fad8edf57",
+    "archive_url": "https://codeload.github.com/KDE/craft/zip/cae7aeac791e170c157eed18bb037e1fad8edf57",
+    "archive_path": "downloads/craft-cae7aeac791e170c157eed18bb037e1fad8edf57.zip",
+    "archive_sha256": "bf7812d58e0c6ba4ab37f9bc69ec22e1f9aee41d7a9b276849030632b8cfa018"
+  },
+  "kde_blueprints": {
+    "repository": "KDE/craft-blueprints-kde",
+    "revision": "c3afe2752a4dcfa669f1b9746d6cc27afd49031b",
+    "archive_url": "https://codeload.github.com/KDE/craft-blueprints-kde/zip/c3afe2752a4dcfa669f1b9746d6cc27afd49031b",
+    "archive_path": "downloads/craft-blueprints-kde-c3afe2752a4dcfa669f1b9746d6cc27afd49031b.zip",
+    "archive_sha256": "80e720db84d47d57d058a7bff13931b165b595bf79f834435c795a7e64c0d8a0"
+  }
+}
