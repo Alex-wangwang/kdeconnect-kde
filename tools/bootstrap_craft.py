@@ -16,6 +16,9 @@ import urllib.request
 import zipfile
 
 
+BOOTSTRAP_BUILD_TYPE = "RelWithDebInfo"
+
+
 def read_ini(path: Path) -> configparser.ConfigParser:
     config = configparser.ConfigParser(interpolation=None)
     config.optionxform = str
@@ -62,15 +65,21 @@ def prepare_archive(root: Path, item: dict) -> Path:
 
 
 def verify_cache(manifest: dict) -> dict:
+    if not manifest["cache_manifest_url"].endswith(f"/{BOOTSTRAP_BUILD_TYPE}/manifest.json"):
+        raise RuntimeError("Cache preflight and Craft bootstrap build types differ")
     with urllib.request.urlopen(manifest["cache_manifest_url"], timeout=60) as response:
         cache = json.load(response)
     packages = cache["packages"][manifest["abi"]]
     gettext = next(package for package in packages if package["name"] == "libs/gettext")
-    if not any(build["version"] == "1.0-2" for build in gettext["build"]):
+    if not any(
+        build["version"] == "1.0-2" and build["config"]["buildType"] == BOOTSTRAP_BUILD_TYPE
+        and "Binary" in build["files"] for build in gettext["build"]
+    ):
         raise RuntimeError("The pinned MSVC 2022 cache no longer contains gettext 1.0-2")
     return {
         "url": manifest["cache_manifest_url"],
         "abi": manifest["abi"],
+        "build_type": BOOTSTRAP_BUILD_TYPE,
         "version": manifest["cache_version"],
         "gettext_1_0_2_available": True,
         "cache_date": cache.get("date"),
@@ -129,7 +138,13 @@ def bootstrap(craft_root: Path, source: Path, manifest: dict, source_manifest: d
     original_write = module.CraftBootstrap.writeSettings
 
     def write_settings_with_pins(instance):
+        # Android SDK variables on Windows runners can select MinSizeRel.
+        instance.setSettingsValue("Compile", "BuildType", BOOTSTRAP_BUILD_TYPE)
         original_write(instance)
+        settings = read_ini(craft_root / "etc/CraftSettings.ini")
+        if settings.get("General", "ABI") != manifest["abi"] or settings.get("Compile", "BuildType") != BOOTSTRAP_BUILD_TYPE:
+            raise RuntimeError("Craft bootstrap settings do not match the verified Windows cache")
+        print(f"Craft bootstrap cache: {manifest['abi']} / {BOOTSTRAP_BUILD_TYPE}", flush=True)
         pins = read_ini(craft_root / "etc/BlueprintSettings.ini")
         for package, key in [("craft/craft-core", "core"), ("craft/craft-blueprints-kde", "kde_blueprints")]:
             if not pins.has_section(package):
